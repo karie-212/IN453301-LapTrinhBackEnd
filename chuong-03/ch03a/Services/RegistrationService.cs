@@ -18,10 +18,27 @@ public class RegistrationService : IRegistrationService
         _clock = clock;
     }
 
-    // TODO(ch3a-T6): NotFound when the course is missing. Otherwise AsNoTracking + Where(courseId and optional status)
-    //   + OrderBy Id + Select straight to RegistrationDto (member name through r.Member.FullName: a JOIN, not Include).
-    public Task<ServiceResult<IReadOnlyList<RegistrationDto>>> GetByCourseAsync(int courseId, RegistrationStatus? status)
-        => throw new NotImplementedException("TODO(ch3a-T6)");
+    public async Task<ServiceResult<IReadOnlyList<RegistrationDto>>> GetByCourseAsync(
+        int courseId, RegistrationStatus? status)
+    {
+        if (!await _db.Courses.AnyAsync(c => c.Id == courseId))
+            return ServiceResult<IReadOnlyList<RegistrationDto>>.NotFound($"Không tìm thấy khoá học #{courseId}.");
+
+        var query = _db.Registrations
+            .AsNoTracking()
+            .Where(r => r.CourseId == courseId);
+
+        if (status.HasValue)
+            query = query.Where(r => r.Status == status.Value);
+
+        var list = await query
+            .OrderBy(r => r.Id)
+            .Select(r => new RegistrationDto(
+                r.Id, r.MemberId, r.Member.FullName, r.CourseId, r.Status, r.RegisteredAt))
+            .ToListAsync();
+
+        return ServiceResult<IReadOnlyList<RegistrationDto>>.Ok(list);
+    }
 
     public async Task<ServiceResult<RegistrationDto>> RegisterAsync(int courseId, int memberId)
     {
