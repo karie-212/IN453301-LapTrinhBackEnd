@@ -23,17 +23,68 @@ public class RegistrationService : IRegistrationService
     public Task<ServiceResult<IReadOnlyList<RegistrationDto>>> GetByCourseAsync(int courseId, RegistrationStatus? status)
         => throw new NotImplementedException("TODO(ch3a-T6)");
 
-    // TODO(ch3a-T5): load the course with Include(c => c.Registrations); NotFound for a missing course or member;
-    //   Conflict when the member already has a registration for the course;
-    //   Conflict when the number of non-cancelled registrations >= Capacity;
-    //   otherwise add Registration(Status = Pending, RegisteredAt = _clock.UtcNow) and SaveChangesAsync.
-    //   Catch DbUpdateException whose InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }
-    //   and return Conflict (two concurrent requests can both pass the check).
-    public Task<ServiceResult<RegistrationDto>> RegisterAsync(int courseId, int memberId)
-        => throw new NotImplementedException("TODO(ch3a-T5)");
+    public async Task<ServiceResult<RegistrationDto>> RegisterAsync(int courseId, int memberId)
+    {
+        var course = await _db.Courses
+            .Include(c => c.Registrations)
+            .FirstOrDefaultAsync(c => c.Id == courseId);
+        if (course is null)
+            return ServiceResult<RegistrationDto>.NotFound($"Không tìm thấy khoá học #{courseId}.");
 
-    // TODO(ch3a-T5): NotFound when missing (Include the member). Allowed changes: pending -> confirmed,
-    //   pending -> cancelled, confirmed -> cancelled; anything else is a Conflict. Then save and return the DTO.
-    public Task<ServiceResult<RegistrationDto>> ChangeStatusAsync(int id, RegistrationStatus newStatus)
-        => throw new NotImplementedException("TODO(ch3a-T5)");
+        var member = await _db.Members.FirstOrDefaultAsync(m => m.Id == memberId);
+        if (member is null)
+            return ServiceResult<RegistrationDto>.NotFound($"Không tìm thấy thành viên #{memberId}.");
+
+        if (course.Registrations.Any(r => r.MemberId == memberId))
+            return ServiceResult<RegistrationDto>.Conflict("Thành viên đã đăng ký khoá học này rồi.");
+
+        var activeCount = course.Registrations.Count(r => r.Status != RegistrationStatus.Cancelled);
+        if (activeCount >= course.Capacity)
+            return ServiceResult<RegistrationDto>.Conflict("Khoá học đã đủ sĩ số.");
+
+        var registration = new Registration
+        {
+            CourseId = courseId,
+            MemberId = memberId,
+            Member = member,
+            Status = RegistrationStatus.Pending,
+            RegisteredAt = _clock.UtcNow,
+        };
+        _db.Registrations.Add(registration);
+
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            return ServiceResult<RegistrationDto>.Conflict("Thành viên đã đăng ký khoá học này rồi.");
+        }
+
+        return ServiceResult<RegistrationDto>.Ok(registration.ToDto());
+    }
+
+    public async Task<ServiceResult<RegistrationDto>> ChangeStatusAsync(int id, RegistrationStatus newStatus)
+    {
+        var registration = await _db.Registrations
+            .Include(r => r.Member)
+            .FirstOrDefaultAsync(r => r.Id == id);
+        if (registration is null)
+            return ServiceResult<RegistrationDto>.NotFound($"Không tìm thấy đăng ký #{id}.");
+
+        var allowed = (registration.Status, newStatus) switch
+        {
+            (RegistrationStatus.Pending, RegistrationStatus.Confirmed) => true,
+            (RegistrationStatus.Pending, RegistrationStatus.Cancelled) => true,
+            (RegistrationStatus.Confirmed, RegistrationStatus.Cancelled) => true,
+            _ => false,
+        };
+        if (!allowed)
+            return ServiceResult<RegistrationDto>.Conflict(
+                $"Không thể chuyển trạng thái từ '{registration.Status}' sang '{newStatus}'.");
+
+        registration.Status = newStatus;
+        await _db.SaveChangesAsync();
+        return ServiceResult<RegistrationDto>.Ok(registration.ToDto());
+    }
 }
