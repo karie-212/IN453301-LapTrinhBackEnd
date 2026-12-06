@@ -11,21 +11,27 @@ public record CourseDetailDto(int Id, string Title, int Capacity, decimal Fee, i
 /// <summary>Request DTO for POST /api/courses.</summary>
 public class CreateCourseRequest
 {
-    // TODO(ch3a-T2): Title is required, 3 to 200 characters.
+    [Required]
+    [StringLength(200, MinimumLength = 3)]
     public string Title { get; set; } = "";
 
-    // TODO(ch3a-T2): Capacity is between 1 and 500.
+    [Range(1, 500)]
     public int Capacity { get; set; }
 
-    // TODO(ch3a-T2): Fee is between 0 and 100,000,000.
+    [Range(0, 100_000_000)]
     public decimal Fee { get; set; }
 }
 
 /// <summary>Request DTO for PUT /api/courses/{id}.</summary>
 public class UpdateCourseRequest
 {
-    // TODO(ch3a-T2): same rules as CreateCourseRequest.
+    [Required]
+    [StringLength(200, MinimumLength = 3)]
     public string Title { get; set; } = "";
+
+    [Range(1, 500)]
     public int Capacity { get; set; }
+
+    [Range(0, 100_000_000)]
     public decimal Fee { get; set; }
 }
