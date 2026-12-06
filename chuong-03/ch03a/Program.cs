@@ -36,14 +36,13 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
     app.MapScalarApiReference();
 
-    // Tạm chú thích cho tới khi xong ch3a-T3 (chưa có bảng trong CSDL nên MigrateAsync/SeedAsync sẽ lỗi).
-    // if (!EF.IsDesignTime)
-    // {
-    //     using var scope = app.Services.CreateScope();
-    //     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    //     await db.Database.MigrateAsync();
-    //     await DbSeeder.SeedAsync(db);
-    // }
+    if (!EF.IsDesignTime)
+    {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.MigrateAsync();
+        await DbSeeder.SeedAsync(db);
+    }
 }
 
 app.MapControllers();

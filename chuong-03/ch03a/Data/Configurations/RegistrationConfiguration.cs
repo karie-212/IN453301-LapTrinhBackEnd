@@ -8,12 +8,26 @@ public class RegistrationConfiguration : IEntityTypeConfiguration<Registration>
 {
     public void Configure(EntityTypeBuilder<Registration> b)
     {
-        // TODO(ch3a-T3): table "registrations" with a CHECK constraint on Status
-        //   ('pending', 'confirmed', 'cancelled'); primary key Id.
-        // TODO(ch3a-T3): store Status as a lowercase string (max length 20): HasConversion in both directions
-        //   (ToString().ToLowerInvariant() and Enum.Parse<RegistrationStatus>(s, true)).
-        // TODO(ch3a-T3): relationship Registration -> Course (HasOne/WithMany/HasForeignKey, DeleteBehavior.Restrict).
-        // TODO(ch3a-T3): relationship Registration -> Member (same pattern).
-        // TODO(ch3a-T3): unique index on (CourseId, MemberId).
+        b.ToTable("registrations", t =>
+            t.HasCheckConstraint("ck_registrations_status", "\"Status\" IN ('pending', 'confirmed', 'cancelled')"));
+        b.HasKey(r => r.Id);
+
+        b.Property(r => r.Status)
+            .HasMaxLength(20)
+            .HasConversion(
+                s => s.ToString().ToLowerInvariant(),
+                s => Enum.Parse<RegistrationStatus>(s, true));
+
+        b.HasOne(r => r.Course)
+            .WithMany(c => c.Registrations)
+            .HasForeignKey(r => r.CourseId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        b.HasOne(r => r.Member)
+            .WithMany(m => m.Registrations)
+            .HasForeignKey(r => r.MemberId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        b.HasIndex(r => new { r.CourseId, r.MemberId }).IsUnique();
     }
 }
