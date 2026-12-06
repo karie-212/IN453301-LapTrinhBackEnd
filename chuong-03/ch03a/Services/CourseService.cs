@@ -13,19 +13,47 @@ public class CourseService : ICourseService
     public Task<IReadOnlyList<CourseDetailDto>> GetAllAsync(string? search, int page, int size)
         => throw new NotImplementedException("TODO(ch3a-T6)");
 
-    // TODO(ch3a-T4): repository.GetSummaryAsync mapped to CourseDetailDto; null when not found.
-    public Task<CourseDetailDto?> GetAsync(int id) => throw new NotImplementedException("TODO(ch3a-T4)");
+    public async Task<CourseDetailDto?> GetAsync(int id) =>
+        (await _courses.GetSummaryAsync(id))?.ToDto();
 
-    // TODO(ch3a-T4): Conflict when the (trimmed) title already exists; otherwise ToEntity, Add, SaveChangesAsync,
-    //   return Ok(entity.ToDto()).
-    public Task<ServiceResult<CourseDto>> CreateAsync(CreateCourseRequest request)
-        => throw new NotImplementedException("TODO(ch3a-T4)");
+    public async Task<ServiceResult<CourseDto>> CreateAsync(CreateCourseRequest request)
+    {
+        var title = request.Title.Trim();
+        if (await _courses.TitleExistsAsync(title))
+            return ServiceResult<CourseDto>.Conflict($"Khoá học '{title}' đã tồn tại.");
 
-    // TODO(ch3a-T4): NotFound when the course is missing; Conflict when ANOTHER course has the title;
-    //   otherwise request.ApplyTo(entity) and SaveChangesAsync.
-    public Task<ServiceResult<CourseDto>> UpdateAsync(int id, UpdateCourseRequest request)
-        => throw new NotImplementedException("TODO(ch3a-T4)");
+        var entity = request.ToEntity();
+        _courses.Add(entity);
+        await _courses.SaveChangesAsync();
+        return ServiceResult<CourseDto>.Ok(entity.ToDto());
+    }
 
-    // TODO(ch3a-T4): NotFound when missing; Conflict when HasRegistrationsAsync; otherwise Remove and save.
-    public Task<ServiceResult<bool>> DeleteAsync(int id) => throw new NotImplementedException("TODO(ch3a-T4)");
+    public async Task<ServiceResult<CourseDto>> UpdateAsync(int id, UpdateCourseRequest request)
+    {
+        var entity = await _courses.GetByIdAsync(id);
+        if (entity is null)
+            return ServiceResult<CourseDto>.NotFound($"Không tìm thấy khoá học #{id}.");
+
+        var title = request.Title.Trim();
+        if (await _courses.TitleExistsAsync(title, exceptId: id))
+            return ServiceResult<CourseDto>.Conflict($"Khoá học '{title}' đã tồn tại.");
+
+        request.ApplyTo(entity);
+        await _courses.SaveChangesAsync();
+        return ServiceResult<CourseDto>.Ok(entity.ToDto());
+    }
+
+    public async Task<ServiceResult<bool>> DeleteAsync(int id)
+    {
+        var entity = await _courses.GetByIdAsync(id);
+        if (entity is null)
+            return ServiceResult<bool>.NotFound($"Không tìm thấy khoá học #{id}.");
+
+        if (await _courses.HasRegistrationsAsync(id))
+            return ServiceResult<bool>.Conflict($"Không thể xoá khoá học #{id} vì đã có đăng ký.");
+
+        _courses.Remove(entity);
+        await _courses.SaveChangesAsync();
+        return ServiceResult<bool>.Ok(true);
+    }
 }
